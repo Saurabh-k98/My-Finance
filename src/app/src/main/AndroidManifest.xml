@@ -1,0 +1,22 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+  <uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>
+  <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+  <application android:enableOnBackInvokedCallback="false" android:label="My Finance" android:icon="@drawable/icon" android:allowBackup="false"
+      android:theme="@android:style/Theme.Material.Light">
+    <activity android:name=".MainActivity" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:exported="true">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity>
+    <activity android:name=".QuickAddActivity" android:excludeFromRecents="true" android:taskAffinity=""
+        android:theme="@android:style/Theme.Material.Light.Dialog"/>
+    <service android:name=".FinanceService" android:foregroundServiceType="specialUse" android:exported="false">
+      <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-started floating button for quick transaction entry"/>
+    </service>
+    <receiver android:name=".AddWidget" android:exported="true">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info"/>
+    </receiver>
+  </application>
+</manifest>
