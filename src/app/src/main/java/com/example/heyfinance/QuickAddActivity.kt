@@ -15,13 +15,16 @@ class QuickAddActivity : Activity() {
     val day = Calendar.getInstance()
     val income = Switch(this).apply { text = "Income"; isChecked = intent.getBooleanExtra("income", false) }
     val cat = Spinner(this); val sub = Spinner(this)
-    fun fill(s: Spinner, items: List<String>) {
-      s.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, items) }
+    fun picked(s: Spinner) = (s.tag as List<*>)[s.selectedItemPosition].toString()
+    fun fill(s: Spinner, items: List<String>, parent: String = "") {
+      s.tag = items
+      s.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
+        items.map { if (it == "No subcategory") it else emoji(it, parent) + "  " + it }) }
     fun fillCats() = fill(cat, db.cats(income.isChecked).map { it.name }.ifEmpty { listOf("Other") })
     income.setOnCheckedChangeListener { _, _ -> fillCats() }
     cat.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
       override fun onItemSelected(p: AdapterView<*>?, v: View?, i: Int, id: Long) =
-        fill(sub, listOf("No subcategory") + db.cats(income.isChecked, "${cat.selectedItem}").map { it.name })
+        fill(sub, listOf("No subcategory") + db.cats(income.isChecked, picked(cat)).map { it.name }, picked(cat))
       override fun onNothingSelected(p: AdapterView<*>?) {}
     }
     fillCats()
@@ -40,9 +43,10 @@ class QuickAddActivity : Activity() {
       val a = amount.text.toString().toDoubleOrNull()
       if (a == null || a <= 0) amount.error = "Enter an amount"
       else {
-        db.add(a, note.text.toString(), income.isChecked, day.timeInMillis, "${cat.selectedItem}",
-          if (sub.selectedItemPosition > 0) "${sub.selectedItem}" else "")
+        db.add(a, note.text.toString(), income.isChecked, day.timeInMillis, picked(cat),
+          if (sub.selectedItemPosition > 0) picked(sub) else "")
         if (!income.isChecked) checkBudget(db)
+        refreshWidget()
         finish()
       }
     }

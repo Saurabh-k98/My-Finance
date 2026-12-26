@@ -7,7 +7,7 @@ data class Tx(val id: Long, val amount: Double, val note: String, val income: Bo
 data class Cat(val id: Long, val name: String, val parent: String)
 
 fun Context.prefs() = getSharedPreferences("app", Context.MODE_PRIVATE)
-fun Context.money(a: Double) = prefs().getString("currency", "₹") + "%,.2f".format(a)
+fun Context.money(a: Double) = (if (a < 0) "-" else "") + prefs().getString("currency", "₹") + "%,.2f".format(kotlin.math.abs(a))
 
 class Db(c: Context) : SQLiteOpenHelper(c.applicationContext, "finance.db", null, 2) {
   override fun onCreate(d: SQLiteDatabase) {

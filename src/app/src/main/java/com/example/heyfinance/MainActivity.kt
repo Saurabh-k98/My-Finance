@@ -12,6 +12,7 @@ import android.view.*
 import android.widget.*
 import java.text.SimpleDateFormat
 import java.util.*
+import kotlin.math.roundToInt
 
 class MainActivity : Activity() {
   private val db by lazy { Db(this) }
@@ -38,7 +39,8 @@ class MainActivity : Activity() {
     if (click != null) setOnClickListener { click() }
   }
   private fun button(s: String, f: () -> Unit) = Button(this).apply {
-    text = s; setTextColor(Color.WHITE); backgroundTintList = ColorStateList.valueOf(PRIMARY); setOnClickListener { f() } }
+    text = s; isAllCaps = false; textSize = 16f; setTextColor(Color.WHITE); background = rounded(PRIMARY, 60f)
+    stateListAnimator = null; setOnClickListener { f() } }
   private fun toggle(s: String, on: Boolean, f: (Boolean) -> Unit) = show(Switch(this).apply {
     text = s; textSize = 16f; setPadding(16, 28, 16, 28); isChecked = on; setOnCheckedChangeListener { _, v -> f(v) } })
   private fun row(vararg v: View) = LinearLayout(this).apply {
@@ -51,7 +53,7 @@ class MainActivity : Activity() {
     page.addView(label("☰  " + if (screen == "Transactions") "My Finance" else screen, 22f) { drawerOpen = true; render() }.apply {
       setTextColor(Color.WHITE); setBackgroundColor(PRIMARY); setPadding(40, 36, 40, 36) })
     page.addView(ScrollView(this).apply { addView(body) })
-    val root = FrameLayout(this).apply { fitsSystemWindows = true; setBackgroundColor(Color.WHITE); addView(page) }
+    val root = FrameLayout(this).apply { fitsSystemWindows = true; setBackgroundColor(0xFFF2F3FA.toInt()); addView(page) }
     when (screen) {
       "Transactions" -> transactions()
       "Analytics" -> analytics()
@@ -67,35 +69,48 @@ class MainActivity : Activity() {
       root.addView(menu, FrameLayout.LayoutParams(resources.displayMetrics.widthPixels * 3 / 4, -1))
     }
     setContentView(root)
+    refreshWidget()
   }
   private fun go(s: String) { screen = s; drawerOpen = false; render() }
 
   private fun tabs() {
-    fun tab(s: String, v: Boolean) = button(s) { income = v; render() }.apply { alpha = if (income == v) 1f else 0.45f }
-    show(row(tab("Expense", false), tab("Income", true)))
+    fun tab(s: String, v: Boolean) = button(s) { income = v; render() }.apply { alpha = if (income == v) 1f else 0.4f }
+    show(row(tab("💸 Expense", false), tab("💰 Income", true)))
   }
   private fun txRow(t: Tx) {
-    val path = t.cat + if (t.sub == "") "" else " › " + t.sub
-    val date = SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(t.time))
-    val item = label("${money(t.amount)}  $path\n$date  ${t.note}") {
+    val name = if (t.sub == "") t.cat else t.cat + " › " + t.sub
+    val icon = if (t.sub == "") emoji(t.cat) else emoji(t.sub, t.cat)
+    val date = SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(t.time))
+    val line = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+    line.addView(label(icon, 28f))
+    line.addView(label(name + "\n" + date + "  " + t.note), LinearLayout.LayoutParams(0, -2, 1f))
+    line.addView(label((if (t.income) "+" else "-") + money(t.amount), 17f).apply { setTextColor(if (t.income) GREEN else RED) })
+    line.setOnClickListener {
       AlertDialog.Builder(this).setMessage("Delete this transaction?")
         .setPositiveButton("Delete") { _, _ -> db.delete(t.id); render() }
         .setNegativeButton("Cancel", null).show()
     }
-    item.setTextColor(if (t.income) GREEN else RED)
-    show(item)
+    card(body, line)
   }
 
   private fun transactions() {
     val all = db.tx()
-    show(label("Balance\n${money(all.sumOf { if (it.income) it.amount else -it.amount })}", 28f).apply {
-      setTextColor(Color.WHITE); setBackgroundColor(0xFF00897B.toInt()); setPadding(40, 36, 40, 36) })
-    if (prefs().getBoolean("alerts", false)) budgets(db).forEach { (name, spent, limit) ->
-      show(label("This $name: ${money(spent)} of ${money(limit)}").apply { setTextColor(if (spent > limit) RED else GREEN) }) }
+    val (inc, exp) = all.partition { it.income }
+    val i = inc.sumOf { it.amount }; val e = exp.sumOf { it.amount }
+    card(body, label("Balance\n" + money(i - e) + "\n\n▲ Income " + money(i) + "     ▼ Spent " + money(e), 20f)
+      .apply { setTextColor(Color.WHITE) }, color = 0xFF00796B.toInt())
+    if (prefs().getBoolean("alerts", false)) budgets(db).forEach { (p, spent, limit) ->
+      val box = column()
+      box.addView(label((if (spent > limit) "⚠️ " else "✅ ") + "This $p: ${money(spent)} of ${money(limit)}"))
+      box.addView(bar(spent, limit, if (spent > limit) RED else GREEN))
+      card(body, box)
+    }
     tabs()
-    show(button("Add " + if (income) "income" else "expense") {
+    show(button("➕ Add " + if (income) "income" else "expense") {
       startActivity(Intent(this, QuickAddActivity::class.java).putExtra("income", income)) })
-    all.filter { it.income == income }.forEach { txRow(it) }
+    val list = if (income) inc else exp
+    if (list.isEmpty()) show(label("🪙 Nothing here yet"))
+    list.forEach { txRow(it) }
     show(label("Developer: Saurabh", 13f).apply { gravity = Gravity.CENTER; setTextColor(PRIMARY) })
   }
 
@@ -107,37 +122,56 @@ class MainActivity : Activity() {
       if (mode > 1) set(Calendar.MONTH, 0)
     }
     val to = (from.clone() as Calendar).apply { add(field, 1) }
-    fun fmt(p: String, time: Long) = SimpleDateFormat(p, Locale.getDefault()).format(Date(time))
+    val before = (from.clone() as Calendar).apply { add(field, -1) }
+    fun fmt(p: String) = SimpleDateFormat(p, Locale.getDefault()).format(from.time)
     show(row(*listOf("Day", "Month", "Year").mapIndexed { i, s ->
-      button(s) { mode = i; render() }.apply { alpha = if (mode == i) 1f else 0.45f } }.toTypedArray()))
+      button(s) { mode = i; render() }.apply { alpha = if (mode == i) 1f else 0.4f } }.toTypedArray()))
     show(row(button("‹") { anchor.add(field, -1); render() },
-      button(fmt(listOf("d MMM yy", "MMM yyyy", "yyyy")[mode], from.timeInMillis)) {
+      button("📅 " + fmt(listOf("d MMM", "MMM yyyy", "yyyy")[mode])) {
         DatePickerDialog(this, { _, y, m, d -> anchor.set(y, m, d); render() },
           anchor.get(Calendar.YEAR), anchor.get(Calendar.MONTH), anchor.get(Calendar.DAY_OF_MONTH)).show() },
       button("›") { anchor.add(field, 1); render() }))
-    val all = db.tx(from.timeInMillis, to.timeInMillis)
-    val (inc, exp) = all.partition { it.income }
-    val i = inc.sumOf { it.amount }; val e = exp.sumOf { it.amount }
-    show(label("Income ${money(i)}\nExpense ${money(e)}\nNet ${money(i - e)}", 18f))
     tabs()
-    val list = if (income) inc else exp
+    val all = db.tx(from.timeInMillis, to.timeInMillis)
+    val list = all.filter { it.income == income }
     val total = list.sumOf { it.amount }
-    if (list.isEmpty()) { show(label("Nothing recorded in this period.")); return }
-    show(label("By category", 20f))
-    list.groupBy { it.cat }.entries.sortedByDescending { g -> g.value.sumOf { it.amount } }.forEach { (cat, items) ->
+    val previous = db.tx(before.timeInMillis, from.timeInMillis).filter { it.income == income }.sumOf { it.amount }
+    val net = all.sumOf { if (it.income) it.amount else -it.amount }
+    val days = ((minOf(to.timeInMillis, System.currentTimeMillis()) - from.timeInMillis) / 86_400_000L + 1).coerceAtLeast(1)
+    fun kpi(title: String, value: String) = column().apply {
+      background = rounded(Color.WHITE); addView(label(title + "\n" + value, 17f)) }
+    show(row(kpi("💵 Total", money(total)), kpi("📆 Daily average", money(total / days))))
+    show(row(kpi("🔝 Largest", money(list.maxOfOrNull { it.amount } ?: 0.0)),
+      kpi("🧾 Entries", "${list.size}")))
+    show(row(kpi("📈 vs previous", if (previous == 0.0) "–" else "%+.0f%%".format((total - previous) * 100 / previous)),
+      kpi("🏦 Net saved", money(net))))
+    if (list.isEmpty()) { show(label("🪙 Nothing recorded in this period.")); return }
+
+    val groups = list.groupBy { it.cat }.map { it.key to it.value }.sortedByDescending { g -> g.second.sumOf { it.amount } }
+    val pie = column()
+    pie.addView(label("🥧 Share by category", 19f))
+    pie.addView(PieChart(this, groups.map { g -> g.second.sumOf { it.amount } }), LinearLayout.LayoutParams(-1, dp(220)))
+    groups.forEachIndexed { n, (cat, items) ->
       val sum = items.sumOf { it.amount }
-      val pct = (sum * 100 / total).toInt()
-      show(label("$cat  ${money(sum)}  ($pct%)"))
-      show(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { progress = pct })
-      items.filter { it.sub != "" }.groupBy { it.sub }.forEach { (sub, s) ->
-        show(label("      $sub  ${money(s.sumOf { it.amount })}", 14f)) }
+      pie.addView(label("● ${emoji(cat)} $cat  ${money(sum)}  (${(sum * 100 / total).roundToInt()}%)").apply {
+        setTextColor(COLORS[n % COLORS.size]) })
+      items.filter { it.sub != "" }.groupBy { it.sub }.forEach { (s, x) ->
+        pie.addView(label("        ${emoji(s, cat)} $s  ${money(x.sumOf { it.amount })}", 14f)) }
     }
-    if (mode == 0) { show(label("Entries", 20f)); list.forEach { txRow(it) }; return }
-    show(label(if (mode == 1) "By day" else "By month", 20f))
-    list.groupBy { fmt(if (mode == 1) "d MMM" else "MMMM", it.time) }.forEach { (name, items) ->
-      show(label("$name  ${money(items.sumOf { it.amount })}") {
-        anchor.timeInMillis = items[0].time; mode--; render() })
-    }
+    card(body, pie)
+
+    if (mode > 0) {
+      val part = if (mode == 1) Calendar.DAY_OF_MONTH else Calendar.MONTH
+      val values = DoubleArray(if (mode == 1) from.getActualMaximum(part) else 12)
+      list.forEach { t -> val c = Calendar.getInstance().apply { timeInMillis = t.time }
+        values[c.get(part) - if (mode == 1) 1 else 0] += t.amount }
+      val box = column()
+      box.addView(label(if (mode == 1) "📊 Day by day" else "📊 Month by month", 19f))
+      box.addView(label("Highest bar: ${money(values.maxOrNull() ?: 0.0)}. Tap a bar to open it.", 13f))
+      box.addView(BarChart(this, values) { n -> anchor.timeInMillis = from.timeInMillis
+        anchor.add(part, n); mode--; render() }, LinearLayout.LayoutParams(-1, dp(200)))
+      card(body, box)
+    } else list.forEach { txRow(it) }
   }
 
   private fun ask(title: String, done: (String) -> Unit) {
@@ -150,14 +184,30 @@ class MainActivity : Activity() {
   }
   private fun categories() {
     tabs()
-    show(button("Add category") { ask("New category") { db.addCat(it, "", income) } })
-    fun remove(c: Cat) = button("Delete") {
+    fun add(title: String, parent: String) {
+      val icon = EditText(this).apply { hint = "Emoji (optional)" }
+      val name = EditText(this).apply { hint = "Name" }
+      AlertDialog.Builder(this).setTitle(title)
+        .setView(column().apply { addView(icon); addView(name) })
+        .setPositiveButton("Add") { _, _ ->
+          val n = name.text.toString().trim()
+          if (n.isNotEmpty()) {
+            db.addCat(n, parent, income)
+            prefs().edit().putString("emoji:$parent/$n", icon.text.toString().trim()).apply()
+            render()
+          }
+        }.setNegativeButton("Cancel", null).show()
+    }
+    fun remove(c: Cat) = button("🗑️") {
       AlertDialog.Builder(this).setMessage("Delete ${c.name}? Past transactions keep the name.")
         .setPositiveButton("Delete") { _, _ -> db.deleteCat(c, income); render() }
         .setNegativeButton("Cancel", null).show() }
+    show(button("➕ Add category") { add("New category", "") })
     db.cats(income).forEach { c ->
-      show(row(label(c.name, 18f), button("+ Sub") { ask("Subcategory of ${c.name}") { db.addCat(it, c.name, income) } }, remove(c)))
-      db.cats(income, c.name).forEach { s -> show(row(label("      ${s.name}"), remove(s))) }
+      val box = column()
+      box.addView(row(label("${emoji(c.name)} ${c.name}", 19f), button("➕ Sub") { add("Subcategory of ${c.name}", c.name) }, remove(c)))
+      db.cats(income, c.name).forEach { s -> box.addView(row(label("      ${emoji(s.name, c.name)} ${s.name}"), remove(s))) }
+      card(body, box)
     }
   }
 
@@ -177,7 +227,7 @@ class MainActivity : Activity() {
       val edit = prefs().edit()
       fields.forEach { edit.putString(it.first, it.second.text.toString().trim()) }
       if (fields.takeLast(2).any { it.second.text.isNotBlank() }) { edit.putBoolean("alerts", true); askNotify() }
-      edit.apply(); Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show()
+      edit.apply(); refreshWidget(); Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show()
     })
   }
 
@@ -189,6 +239,12 @@ class MainActivity : Activity() {
     toggle("Spending alerts", prefs().getBoolean("alerts", false)) {
       prefs().edit().putBoolean("alerts", it).apply(); if (it) askNotify() }
     toggle("Analytics", prefs().getBoolean("analytics", true)) { prefs().edit().putBoolean("analytics", it).apply() }
+    show(button("📌 Add summary widget to home screen") {
+      val w = android.appwidget.AppWidgetManager.getInstance(this)
+      if (w.isRequestPinAppWidgetSupported)
+        w.requestPinAppWidget(ComponentName(this, SummaryWidget::class.java), null, null)
+      else Toast.makeText(this, "Long-press the home screen and choose Widgets", Toast.LENGTH_LONG).show()
+    })
     show(label("Currency (now ${prefs().getString("currency", "₹")})"))
     show(row(*listOf("₹", "$", "€", "£").map { c ->
       button(c) { prefs().edit().putString("currency", c).apply(); render() } }.toTypedArray()))
