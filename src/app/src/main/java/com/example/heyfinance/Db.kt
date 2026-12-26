@@ -42,6 +42,12 @@ class Db(c: Context) : SQLiteOpenHelper(c.applicationContext, "finance.db", null
       put("time", time); put("cat", cat); put("sub", sub)
     })
   }
+  fun update(id: Long, amount: Double, note: String, income: Boolean, time: Long, cat: String, sub: String) {
+    writableDatabase.update("tx", ContentValues().apply {
+      put("amount", amount); put("note", note); put("income", if (income) 1 else 0)
+      put("time", time); put("cat", cat); put("sub", sub)
+    }, "id=?", arrayOf("$id"))
+  }
   fun delete(id: Long) { writableDatabase.delete("tx", "id=?", arrayOf("$id")) }
   fun tx(from: Long = 0, to: Long = Long.MAX_VALUE): List<Tx> = readableDatabase.rawQuery(
     "SELECT id,amount,note,income,time,cat,sub FROM tx WHERE time>=? AND time<? ORDER BY time DESC",

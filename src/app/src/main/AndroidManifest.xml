@@ -4,6 +4,7 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
   <application android:enableOnBackInvokedCallback="false" android:label="My Finance" android:icon="@drawable/icon" android:allowBackup="false"
       android:theme="@android:style/Theme.Material.Light">
     <activity android:name=".MainActivity" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:exported="true">
@@ -22,5 +23,6 @@
       <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/summary_info"/>
     </receiver>
+    <service android:name=".BackupJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false"/>
   </application>
 </manifest>

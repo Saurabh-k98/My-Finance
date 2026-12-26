@@ -9,6 +9,8 @@ val COLORS = listOf(0xFF3949AB, 0xFFE65100, 0xFF00796B, 0xFFC2185B, 0xFF6A1B9A, 
 fun Context.dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 fun rounded(color: Int, r: Float = 32f) = GradientDrawable().apply { setColor(color); cornerRadius = r }
 
+fun Context.spaced(color: Int, r: Float = 32f) = android.graphics.drawable.InsetDrawable(rounded(color, r), dp(5))
+
 fun Context.card(into: LinearLayout, content: View, color: Int = Color.WHITE) {
   val box = FrameLayout(this).apply { background = rounded(color); setPadding(dp(12), dp(6), dp(12), dp(6))
     elevation = dp(2).toFloat(); addView(content) }
@@ -44,7 +46,7 @@ class PieChart(c: Context, private val values: List<Double>) : View(c) {
   }
 }
 
-class BarChart(c: Context, private val values: DoubleArray, private val tap: (Int) -> Unit) : View(c) {
+class BarChart(c: Context, private val values: DoubleArray, private val labels: List<String>, private val tap: (Int) -> Unit) : View(c) {
   private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = c.dp(10).toFloat() }
   override fun onDraw(canvas: Canvas) {
     val step = width.toFloat() / values.size
@@ -54,7 +56,7 @@ class BarChart(c: Context, private val values: DoubleArray, private val tap: (In
       p.color = PRIMARY
       canvas.drawRect(i * step + step * 0.15f, bottom - (v / max * bottom).toFloat(), (i + 1) * step - step * 0.15f, bottom, p)
       p.color = Color.DKGRAY
-      if (values.size <= 12 || i % 5 == 0) canvas.drawText("${i + 1}", i * step + step / 2, height - 4f, p)
+      if (values.size <= 8 || i % 2 == 1) canvas.drawText(labels[i], i * step + step / 2, height - 4f, p)
     }
   }
   override fun onTouchEvent(e: MotionEvent): Boolean {

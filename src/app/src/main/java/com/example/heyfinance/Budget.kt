@@ -24,8 +24,15 @@ fun Context.budgets(db: Db): List<Triple<String, Double, Double>> = listOf("week
 fun Context.checkBudget(db: Db) {
   if (!prefs().getBoolean("alerts", false)) return
   val over = budgets(db).filter { it.second > it.third }
-  if (over.isEmpty()) return
-  val text = over.joinToString("\n") { "This ${it.first}: ${money(it.second)}, limit ${money(it.third)}" }
+  val start = Calendar.getInstance().apply {
+    set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0) }
+  val byCat = db.tx(start.timeInMillis).filter { !it.income }.groupBy { it.cat }.mapNotNull { (c, list) ->
+    val limit = prefs().getString("cb:$c", "")!!.toDoubleOrNull()
+    val sum = list.sumOf { it.amount }
+    if (limit != null && sum > limit) "$c this month: ${money(sum)}, budget ${money(limit)}" else null }
+  val lines = over.map { "This ${it.first}: ${money(it.second)}, limit ${money(it.third)}" } + byCat
+  if (lines.isEmpty()) return
+  val text = lines.joinToString("\n")
   val nm = getSystemService(NotificationManager::class.java)
   nm.createNotificationChannel(NotificationChannel("budget", "Spending alarm", NotificationManager.IMPORTANCE_HIGH))
   nm.notify(2, Notification.Builder(this, "budget").setSmallIcon(android.R.drawable.ic_dialog_alert)
